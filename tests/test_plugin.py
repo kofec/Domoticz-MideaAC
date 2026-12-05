@@ -95,7 +95,12 @@ class FakeAC(AC):
         # State reported by msmart-ng query of a Sinclair unit (Midea module, protocol V3)
         self.remote = {"power": False, "mode": AC.OperationalMode.AUTO, "target": 23.0, "fan": 101,
                        "swing": AC.SwingMode.BOTH, "eco": False, "turbo": False, "display": True,
-                       "indoor": 22.3, "outdoor": None, "filter": False, "error": 0}
+                       "indoor": 22.3, "outdoor": None, "filter": False, "error": 0,
+                       # Group data read from the Sinclair unit running as a fan (2026-12-05);
+                       # energy group 4: payload 00007b37 ... 0000c8 is not valid BCD
+                       "fan_rpm": 776, "compressor": 0, "coil": 24.5,
+                       "energy": {AC.EnergyDataFormat.BCD: 81.37, AC.EnergyDataFormat.BINARY: 3154.3},
+                       "watts": {AC.EnergyDataFormat.BCD: 12.8, AC.EnergyDataFormat.BINARY: 20.0}}
         self.answers = True              # does the unit answer at all
         self.answers_capabilities = True
         self.auth_error = None
@@ -137,6 +142,15 @@ class FakeAC(AC):
         self._outdoor_temperature = r["outdoor"]
         self._filter_alert = r["filter"]
         self._error_code = r["error"]
+        # Group data come only when requested, like in msmart-ng refresh()
+        if self._request_group1_data:
+            self._compressor_frequency = r["compressor"]
+            self._indoor_coil_temperature = r["coil"]
+        if self._request_group2_data:
+            self._indoor_fan_speed = r["fan_rpm"]
+        if self._request_group4_data:
+            self._total_energy_usage = dict(r["energy"])
+            self._real_time_power_usage = dict(r["watts"])
 
     async def apply(self):
         self.calls.append(("apply",))
@@ -150,7 +164,7 @@ class FakeAC(AC):
 
 
 PARAMETERS = {"Address": "192.168.1.50", "Port": "6444", "Mode1": "123456789012345",
-              "Mode2": "aa" * 64, "Mode3": "bb" * 32, "Mode4": "30", "Mode6": "Normal",
+              "Mode2": "aa" * 64, "Mode3": "bb" * 32, "Mode4": "30", "Mode5": "Off", "Mode6": "Normal",
               "HomeFolder": "/etc/domoticz/plugins/Domoticz-MideaAC/"}
 
 
@@ -230,6 +244,52 @@ class PluginTest(unittest.TestCase):
         self.assertEqual(mode.Options["LevelActions"], "|||||")
         setpoint = Domoticz.devices[mideaac.UNIT_SETPOINT]
         self.assertEqual((setpoint.options["Type"], setpoint.options["Subtype"]), (242, 1))
+
+    def test_no_extra_data_by_default(self):
+        ac = self.start()
+        self.assertFalse(ac.enable_group1_data_requests)
+        self.assertFalse(ac.enable_group2_data_requests)
+        self.assertFalse(ac.enable_energy_usage_requests)
+        for unit in (mideaac.UNIT_FAN_RPM, mideaac.UNIT_COMPRESSOR, mideaac.UNIT_COIL, mideaac.UNIT_ENERGY):
+            self.assertNotIn(unit, Domoticz.devices)
+
+    def test_missing_extra_data_parameter_is_off(self):
+        del plugin.Parameters["Mode5"]
+        ac = self.start()
+        self.assertFalse(ac.enable_group1_data_requests)
+
+    def test_extra_data_running(self):
+        ac = self.start(Mode5="Running")
+        self.assertFalse(ac.enable_energy_usage_requests)
+        self.assertEqual(self.value(mideaac.UNIT_FAN_RPM), (0, "776"))
+        self.assertEqual(self.value(mideaac.UNIT_COMPRESSOR), (0, "0"))
+        self.assertEqual(self.value(mideaac.UNIT_COIL), (0, "24.5"))
+        self.assertNotIn(mideaac.UNIT_ENERGY, Domoticz.devices)
+        rpm = Domoticz.devices[mideaac.UNIT_FAN_RPM]
+        self.assertEqual((rpm.options["TypeName"], rpm.Options["Custom"]), ("Custom", "1;rpm"))
+        # Sensors - updated on every poll
+        self.poll()
+        self.assertEqual(Domoticz.devices[mideaac.UNIT_COMPRESSOR].updates, 2)
+
+    def test_energy_binary(self):
+        ac = self.start(Mode5="EnergyBinary")
+        self.assertTrue(ac.enable_energy_usage_requests)
+        self.assertEqual(self.value(mideaac.UNIT_ENERGY), (0, "20.0;3154300"))   # W;Wh
+        energy = Domoticz.devices[mideaac.UNIT_ENERGY]
+        self.assertEqual((energy.options["TypeName"], energy.Options["EnergyMeterMode"]), ("kWh", "0"))
+        self.assertEqual(self.value(mideaac.UNIT_FAN_RPM), (0, "776"))
+
+    def test_energy_bcd(self):
+        self.start(Mode5="EnergyBCD")
+        self.assertEqual(self.value(mideaac.UNIT_ENERGY), (0, "12.8;81370"))
+
+    def test_no_energy_device_without_energy_data(self):
+        def no_data(ac):
+            ac.remote["energy"] = ac.remote["watts"] = {f: None for f in AC.EnergyDataFormat}
+        FakeAC.configure = no_data
+        self.start(Mode5="EnergyBinary")
+        self.assertNotIn(mideaac.UNIT_ENERGY, Domoticz.devices)
+        self.assertIn(mideaac.UNIT_FAN_RPM, Domoticz.devices)
 
     def test_authenticates_once_with_token_and_key(self):
         ac = self.start()

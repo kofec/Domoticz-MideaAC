@@ -8,8 +8,10 @@
 #
 # v0.1.0 - initial version: power, mode, setpoint, fan, swing, eco, turbo, display,
 #          indoor/outdoor temperature and filter reminder; V3 devices with token and key
+# v0.2.0 - optional extra data: indoor fan speed, compressor frequency, indoor coil temperature,
+#          power and energy (parameter "Extra data", off by default)
 """
-<plugin key="MideaAC" name="Midea air conditioner (LAN)" author="kofec" version="0.1.0" wikilink="https://github.com/mill1000/midea-msmart" externallink="https://github.com/kofec/Domoticz-MideaAC">
+<plugin key="MideaAC" name="Midea air conditioner (LAN)" author="kofec" version="0.2.0" wikilink="https://github.com/mill1000/midea-msmart" externallink="https://github.com/kofec/Domoticz-MideaAC">
     <description>
         <h2>Midea air conditioner (LAN)</h2>
         Local control of Midea air conditioners and their rebrands (Sinclair, Comfee, ...) with msmart-ng.<br/>
@@ -23,6 +25,14 @@
         <param field="Mode2" label="Token (V3)" width="400px" default="" password="true"/>
         <param field="Mode3" label="Key (V3)" width="400px" default="" password="true"/>
         <param field="Mode4" label="Check every x seconds" width="40px" required="true" default="30"/>
+        <param field="Mode5" label="Extra data" width="250px">
+            <options>
+                <option label="Off" value="Off" default="true"/>
+                <option label="Fan speed, compressor, coil" value="Running"/>
+                <option label="... and energy (BCD)" value="EnergyBCD"/>
+                <option label="... and energy (binary)" value="EnergyBinary"/>
+            </options>
+        </param>
         <param field="Mode6" label="Debug" width="75px">
             <options>
                 <option label="True" value="Debug"/>
@@ -75,7 +85,8 @@ class BasePlugin:
         # onStart does not talk to the device, so an unreachable unit does not stop the plugin;
         # devices are created on the first successful status
         connection = mideaac.Connection(Parameters["Address"], port, deviceId,
-                                        Parameters["Mode2"].strip(), Parameters["Mode3"].strip())
+                                        Parameters["Mode2"].strip(), Parameters["Mode3"].strip(),
+                                        Parameters.get("Mode5") or mideaac.EXTRA_OFF)
         self.worker = mideaac.Worker(connection, self.updateDevices, self.requestFailed)
         self.worker.start()
 

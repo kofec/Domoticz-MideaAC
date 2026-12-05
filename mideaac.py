@@ -22,6 +22,18 @@ UNIT_ECO        = 8
 UNIT_TURBO      = 9
 UNIT_DISPLAY    = 10
 UNIT_FILTER     = 11
+UNIT_FAN_RPM    = 12
+UNIT_COMPRESSOR = 13
+UNIT_COIL       = 14
+UNIT_ENERGY     = 15
+
+# Extra data (plugin parameter Mode5): group data requests most units answer, but not all -
+# an unit that does not answer them would time out every poll, so they are off by default
+EXTRA_OFF = "Off"
+EXTRA_RUNNING = "Running"          # indoor fan speed, compressor frequency, indoor coil temperature
+EXTRA_ENERGY_BCD = "EnergyBCD"     # ... and power / energy, decoded as BCD
+EXTRA_ENERGY_BINARY = "EnergyBinary"  # ... and power / energy, decoded as binary
+ENERGY_FORMATS = {EXTRA_ENERGY_BCD: AC.EnergyDataFormat.BCD, EXTRA_ENERGY_BINARY: AC.EnergyDataFormat.BINARY}
 
 # Selector levels are fixed, so a level in Domoticz history always means the same thing
 MODE_LEVELS = {AC.OperationalMode.AUTO: 10, AC.OperationalMode.COOL: 20, AC.OperationalMode.DRY: 30,
@@ -61,10 +73,14 @@ DEVICES = {
     UNIT_TURBO:     {"Name": "Turbo", "TypeName": "Switch", "Image": 9},
     UNIT_DISPLAY:   {"Name": "Display", "TypeName": "Switch"},
     UNIT_FILTER:    {"Name": "Filter", "TypeName": "Alert"},
+    UNIT_FAN_RPM:   {"Name": "Fan speed", "TypeName": "Custom", "Image": 7, "Options": {"Custom": "1;rpm"}},
+    UNIT_COMPRESSOR: {"Name": "Compressor", "TypeName": "Custom", "Options": {"Custom": "1;Hz"}},
+    UNIT_COIL:      {"Name": "Indoor coil temperature", "TypeName": "Temperature"},
+    UNIT_ENERGY:    {"Name": "Energy", "TypeName": "kWh", "Used": 1, "Options": {"EnergyMeterMode": "0"}},
 }
 
 # Units which show a value read on every poll - updated always, so Domoticz does not mark them as timed out
-SENSOR_UNITS = (UNIT_INDOOR, UNIT_OUTDOOR)
+SENSOR_UNITS = (UNIT_INDOOR, UNIT_OUTDOOR, UNIT_FAN_RPM, UNIT_COMPRESSOR, UNIT_COIL, UNIT_ENERGY)
 
 
 def on_off(enabled):
@@ -88,8 +104,9 @@ def fan_level(speed):
     return FAN_LEVELS[AC.FanSpeed.MAX]
 
 
-def device_values(ac, capabilities):
-    """{unit: (nValue, sValue)} for the current state. Optional features need known capabilities."""
+def device_values(ac, capabilities, energy_format=None):
+    """{unit: (nValue, sValue)} for the current state. Optional features need known capabilities,
+    extra data (fan speed, compressor, coil, energy) is None unless requested from the unit."""
     values = {UNIT_POWER: on_off(ac.power_state)}
 
     mode = ac.operational_mode
@@ -107,6 +124,19 @@ def device_values(ac, capabilities):
     # The outdoor unit reports nothing while the air conditioner is off
     if ac.outdoor_temperature is not None:
         values[UNIT_OUTDOOR] = (0, "%.1f" % ac.outdoor_temperature)
+
+    if ac.indoor_fan_speed is not None:
+        values[UNIT_FAN_RPM] = (0, str(ac.indoor_fan_speed))
+    if ac.compressor_frequency is not None:
+        values[UNIT_COMPRESSOR] = (0, str(ac.compressor_frequency))
+    if ac.indoor_coil_temperature is not None:
+        values[UNIT_COIL] = (0, "%.1f" % ac.indoor_coil_temperature)
+    if energy_format is not None:
+        power = ac.get_real_time_power_usage(energy_format)
+        energy = ac.get_total_energy_usage(energy_format)
+        # The unit reports zeros (msmart-ng: None) until it has energy data
+        if power is not None and energy is not None:
+            values[UNIT_ENERGY] = (0, "%.1f;%d" % (power, round(energy * 1000)))
 
     if not capabilities:
         return values
@@ -126,10 +156,17 @@ def device_values(ac, capabilities):
 class Connection:
     """One air conditioner. All methods are coroutines run by the Worker's event loop."""
 
-    def __init__(self, ip, port, device_id, token=None, key=None):
+    def __init__(self, ip, port, device_id, token=None, key=None, extra=EXTRA_OFF):
         self.ac = AC(ip=ip, port=port, device_id=device_id)
         self.token = token or None
         self.key = key or None
+        # Group 1: compressor and refrigerant circuit, group 2: indoor fan, group 4: energy
+        running = extra in (EXTRA_RUNNING, EXTRA_ENERGY_BCD, EXTRA_ENERGY_BINARY)
+        self.ac.enable_group1_data_requests = running
+        self.ac.enable_group2_data_requests = running
+        self.energy_format = ENERGY_FORMATS.get(extra)
+        # Units often answer group 4 without announcing it in capabilities - request it when asked
+        self.ac.enable_energy_usage_requests = self.energy_format is not None
         self.authenticated = False
         self.capabilities = False
 
@@ -250,7 +287,7 @@ class Worker:
         except Exception as e:
             self.on_error("status" if request[0] == "status" else request[1:], describe(e))
             return
-        self.on_state(device_values(connection.ac, connection.capabilities))
+        self.on_state(device_values(connection.ac, connection.capabilities, connection.energy_format))
 
 
 def describe(error):
