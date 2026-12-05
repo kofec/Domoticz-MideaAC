@@ -32,8 +32,12 @@ UNIT_ENERGY     = 15
 EXTRA_OFF = "Off"
 EXTRA_RUNNING = "Running"          # indoor fan speed, compressor frequency, indoor coil temperature
 EXTRA_ENERGY_BCD = "EnergyBCD"     # ... and power / energy, decoded as BCD
-EXTRA_ENERGY_BINARY = "EnergyBinary"  # ... and power / energy, decoded as binary
-ENERGY_FORMATS = {EXTRA_ENERGY_BCD: AC.EnergyDataFormat.BCD, EXTRA_ENERGY_BINARY: AC.EnergyDataFormat.BINARY}
+EXTRA_ENERGY_BINARY = "EnergyBinary"  # ... and power / energy, binary, energy in 0.1 kWh
+EXTRA_ENERGY_BINARY_001 = "EnergyBinary001"  # ... binary, energy in 0.01 kWh (midea_ac_lan method 12)
+# (msmart-ng format, factor for its energy value): msmart-ng decodes binary energy only in 0.1 kWh
+ENERGY_FORMATS = {EXTRA_ENERGY_BCD: (AC.EnergyDataFormat.BCD, 1),
+                  EXTRA_ENERGY_BINARY: (AC.EnergyDataFormat.BINARY, 1),
+                  EXTRA_ENERGY_BINARY_001: (AC.EnergyDataFormat.BINARY, 0.1)}
 
 # Selector levels are fixed, so a level in Domoticz history always means the same thing
 MODE_LEVELS = {AC.OperationalMode.AUTO: 10, AC.OperationalMode.COOL: 20, AC.OperationalMode.DRY: 30,
@@ -132,11 +136,12 @@ def device_values(ac, capabilities, energy_format=None):
     if ac.indoor_coil_temperature is not None:
         values[UNIT_COIL] = (0, "%.1f" % ac.indoor_coil_temperature)
     if energy_format is not None:
-        power = ac.get_real_time_power_usage(energy_format)
-        energy = ac.get_total_energy_usage(energy_format)
+        data_format, factor = energy_format
+        power = ac.get_real_time_power_usage(data_format)
+        energy = ac.get_total_energy_usage(data_format)
         # The unit reports zeros (msmart-ng: None) until it has energy data
         if power is not None and energy is not None:
-            values[UNIT_ENERGY] = (0, "%.1f;%d" % (power, round(energy * 1000)))
+            values[UNIT_ENERGY] = (0, "%.1f;%d" % (power, round(energy * factor * 1000)))
 
     if not capabilities:
         return values
@@ -161,7 +166,7 @@ class Connection:
         self.token = token or None
         self.key = key or None
         # Group 1: compressor and refrigerant circuit, group 2: indoor fan, group 4: energy
-        running = extra in (EXTRA_RUNNING, EXTRA_ENERGY_BCD, EXTRA_ENERGY_BINARY)
+        running = extra == EXTRA_RUNNING or extra in ENERGY_FORMATS
         self.ac.enable_group1_data_requests = running
         self.ac.enable_group2_data_requests = running
         self.energy_format = ENERGY_FORMATS.get(extra)

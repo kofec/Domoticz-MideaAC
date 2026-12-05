@@ -39,11 +39,13 @@ data). It is off by default: a unit that does not answer these requests would ti
 poll.
 
 * **Fan speed, compressor, coil** - units 12-14.
-* **... and energy (BCD / binary)** - also unit 15. Units encode the energy data in one of two
-  formats and do not say which. Check with debug on: `Group 4 (energy data) response payload`
-  in the log - bytes 4-7 are the energy counter, 16-18 the power. A digit A-F in them
-  (e.g. `00007b37`) means binary. Otherwise check over some hours that the counter grows as
-  much as the reported power adds up to.
+* **... and energy (BCD / binary 0.1 kWh / binary 0.01 kWh)** - also unit 15. Units encode the
+  energy data in different formats and do not say which. Check with debug on:
+  `Group 4 (energy data) response payload` in the log - bytes 4-7 are the energy counter,
+  16-18 the power. A digit A-F in them (e.g. `00007b37`) means binary. Then run the unit for
+  ten minutes with the compressor on and compare: the counter in Domoticz should grow as much
+  as the power adds up to. If it grows 10x faster, the counter is in 0.01 kWh.
+  The Sinclair unit counts in 0.01 kWh: 12 steps for 129 Wh in heating.
   Many units report energy without announcing it in their capabilities.
 
 The power is what the unit reports, the counter is the unit's own total since installation;

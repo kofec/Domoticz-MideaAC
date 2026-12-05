@@ -10,8 +10,9 @@
 #          indoor/outdoor temperature and filter reminder; V3 devices with token and key
 # v0.2.0 - optional extra data: indoor fan speed, compressor frequency, indoor coil temperature,
 #          power and energy (parameter "Extra data", off by default)
+# v0.2.1 - energy format binary with the counter in 0.01 kWh (Sinclair: 10 Wh per step)
 """
-<plugin key="MideaAC" name="Midea air conditioner (LAN)" author="kofec" version="0.2.0" wikilink="https://github.com/mill1000/midea-msmart" externallink="https://github.com/kofec/Domoticz-MideaAC">
+<plugin key="MideaAC" name="Midea air conditioner (LAN)" author="kofec" version="0.2.1" wikilink="https://github.com/mill1000/midea-msmart" externallink="https://github.com/kofec/Domoticz-MideaAC">
     <description>
         <h2>Midea air conditioner (LAN)</h2>
         Local control of Midea air conditioners and their rebrands (Sinclair, Comfee, ...) with msmart-ng.<br/>
@@ -30,7 +31,8 @@
                 <option label="Off" value="Off" default="true"/>
                 <option label="Fan speed, compressor, coil" value="Running"/>
                 <option label="... and energy (BCD)" value="EnergyBCD"/>
-                <option label="... and energy (binary)" value="EnergyBinary"/>
+                <option label="... and energy (binary, 0.1 kWh)" value="EnergyBinary"/>
+                <option label="... and energy (binary, 0.01 kWh)" value="EnergyBinary001"/>
             </options>
         </param>
         <param field="Mode6" label="Debug" width="75px">

@@ -279,6 +279,11 @@ class PluginTest(unittest.TestCase):
         self.assertEqual((energy.options["TypeName"], energy.Options["EnergyMeterMode"]), ("kWh", "0"))
         self.assertEqual(self.value(mideaac.UNIT_FAN_RPM), (0, "776"))
 
+    def test_energy_binary_in_hundredths(self):
+        # Sinclair: 12 counter steps for 129 Wh measured from the power (2026-12-05)
+        self.start(Mode5="EnergyBinary001")
+        self.assertEqual(self.value(mideaac.UNIT_ENERGY), (0, "20.0;315430"))
+
     def test_energy_bcd(self):
         self.start(Mode5="EnergyBCD")
         self.assertEqual(self.value(mideaac.UNIT_ENERGY), (0, "12.8;81370"))
