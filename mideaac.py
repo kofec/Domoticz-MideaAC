@@ -184,6 +184,16 @@ class Connection:
             await self.ac.get_capabilities()
             self.capabilities = self.ac.online
 
+    async def close(self):
+        """Close the connection after every request. The unit closes an idle connection within
+        seconds, but the event loop runs only during a request, so nobody would notice: the socket
+        stays in CLOSE_WAIT and the next request is lost on the dead connection. msmart-ng
+        reconnects and authenticates again with the stored token and key on the next request."""
+        self.ac._lan._disconnect()
+        # transport.close() closes the socket in a callback of the event loop
+        await asyncio.sleep(0)
+        await asyncio.sleep(0)
+
     async def refresh(self):
         await self.prepare()
         await self.ac.refresh()
@@ -292,6 +302,11 @@ class Worker:
         except Exception as e:
             self.on_error("status" if request[0] == "status" else request[1:], describe(e))
             return
+        finally:
+            try:
+                loop.run_until_complete(connection.close())
+            except Exception:
+                pass
         self.on_state(device_values(connection.ac, connection.capabilities, connection.energy_format))
 
 

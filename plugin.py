@@ -11,8 +11,10 @@
 # v0.2.0 - optional extra data: indoor fan speed, compressor frequency, indoor coil temperature,
 #          power and energy (parameter "Extra data", off by default)
 # v0.2.1 - energy format binary with the counter in 0.01 kWh (Sinclair: 10 Wh per step)
+# v0.2.2 - connection closed after every request: the unit closes idle connections, every
+#          second poll was lost on the dead one and sockets stayed in CLOSE_WAIT
 """
-<plugin key="MideaAC" name="Midea air conditioner (LAN)" author="kofec" version="0.2.1" wikilink="https://github.com/mill1000/midea-msmart" externallink="https://github.com/kofec/Domoticz-MideaAC">
+<plugin key="MideaAC" name="Midea air conditioner (LAN)" author="kofec" version="0.2.2" wikilink="https://github.com/mill1000/midea-msmart" externallink="https://github.com/kofec/Domoticz-MideaAC">
     <description>
         <h2>Midea air conditioner (LAN)</h2>
         Local control of Midea air conditioners and their rebrands (Sinclair, Comfee, ...) with msmart-ng.<br/>

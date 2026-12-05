@@ -245,6 +245,32 @@ class PluginTest(unittest.TestCase):
         setpoint = Domoticz.devices[mideaac.UNIT_SETPOINT]
         self.assertEqual((setpoint.options["Type"], setpoint.options["Subtype"]), (242, 1))
 
+    def test_connection_closed_after_every_request(self):
+        protocols = []
+
+        def connected(ac):
+            # A connection as msmart-ng leaves it after a request
+            protocols.append(mock.Mock())
+            ac._lan._protocol = protocols[-1]
+        FakeAC.configure = connected
+        ac = self.start()
+        protocols[0].disconnect.assert_called_once_with()
+        self.assertIsNone(ac._lan._protocol)
+        connected(ac)
+        self.command(mideaac.UNIT_POWER, "On")
+        protocols[1].disconnect.assert_called_once_with()
+        self.assertEqual(self.value(mideaac.UNIT_POWER), (1, "On"))
+
+    def test_connection_closed_after_failed_request(self):
+        protocol = mock.Mock()
+
+        def unreachable(ac):
+            ac.answers = False
+            ac._lan._protocol = protocol
+        FakeAC.configure = unreachable
+        self.start()
+        protocol.disconnect.assert_called_once_with()
+
     def test_no_extra_data_by_default(self):
         ac = self.start()
         self.assertFalse(ac.enable_group1_data_requests)
